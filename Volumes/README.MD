@@ -58,6 +58,111 @@ WITHOUT A VOLUME:                          WITH A DOCKER VOLUME:
 
 ---
 
+## Part 3: Hands-On Project Setup (Node.js Visitor Counter)
+
+Instead of trivial CLI text commands, let's build a real **Node.js HTTP Visitor Counter** using only Node's built-in modules (`http`, `fs`, `path`)—zero external `npm` packages required.
+
+### 3.1 Create the Project Directory
+```bash
+pranshul@Pranshuls-MacBook-Air ~ % mkdir volume-demo && cd volume-demo
+```
+
+### 3.2 Create the Node.js Server (`server.js`)
+Every time someone visits `http://localhost:3000`, the server reads `data/counter.txt`, increments the count by `1`, saves the updated number back to disk, and responds with the current view count.
+
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % cat > server.js << 'EOF'
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const DATA_DIR = path.join(__dirname, 'data');
+const FILE = path.join(DATA_DIR, 'counter.txt');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function readCount() {
+  try {
+    return parseInt(fs.readFileSync(FILE, 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/favicon.ico') {
+    res.statusCode = 204;
+    return res.end();
+  }
+  const count = readCount() + 1;
+  fs.writeFileSync(FILE, String(count));
+  res.end(`This page has been visited ${count} time(s)\n`);
+});
+
+server.listen(8080, () => console.log('Server running on port 8080'));
+EOF
+```
+> **Note:** Inside the container, `WORKDIR` is `/app`, so `data/counter.txt` lives at **`/app/data/counter.txt`**. That `/app/data` directory is what we will attach to a Docker volume. *(The `/favicon.ico` check prevents browsers from accidentally incrementing the counter twice per page reload.)*
+
+### 3.3 Create the `Dockerfile`
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % cat > Dockerfile << 'EOF'
+FROM node:22-alpine
+WORKDIR /app
+COPY server.js .
+EXPOSE 8080
+CMD ["node", "server.js"]
+EOF
+```
+
+### 3.4 Build the Image
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker build -t counter-app .
+```
+
+---
+
+## Part 4: Running WITHOUT a Volume (Observing Data Loss)
+
+Let's first run `counter-app` without attaching any volume to see the data loss problem firsthand.
+
+### 4.1 Start the Container
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker run -d -p 3000:8080 --name counter counter-app
+```
+
+### 4.2 Increment the Counter
+Send three requests using `curl` (or refresh `http://localhost:3000` in your browser):
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 1 time(s)
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 2 time(s)
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 3 time(s)
+```
+
+### 4.3 Test A: Stop and Restart (`docker stop` / `docker start`)
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker stop counter
+pranshul@Pranshuls-MacBook-Air volume-demo % docker start counter
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 4 time(s)
+```
+✅ **Result:** Stopping a container does **not** erase its disk layer. The count continues from `4`.
+
+### 4.4 Test B: Delete and Recreate (`docker rm -f` + `docker run`)
+Now simulate upgrading or replacing the container:
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker rm -f counter
+pranshul@Pranshuls-MacBook-Air volume-demo % docker run -d -p 3000:8080 --name counter counter-app
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 1 time(s)
+```
+❌ **Result:** The counter reset to `1`! When `counter` was removed, `/app/data/counter.txt` was destroyed along with it.
+
+---
+
 
 
 ### Cleanup Commands
