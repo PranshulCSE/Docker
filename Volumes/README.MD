@@ -163,7 +163,93 @@ This page has been visited 1 time(s)
 
 ---
 
+## Part 5: Running WITH a Docker Volume (Persisting Data)
 
+Now let's solve this permanently using the `-v` (volume) flag.
+
+### 5.1 Remove the Old Container
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker rm -f counter
+```
+
+### 5.2 Start the Container with a Named Volume
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker run -d -p 3000:8080 -v counter-data:/app/data --name counter counter-app
+```
+
+#### Anatomy of `-v counter-data:/app/data`
+```text
+-v   counter-data   :   /app/data
+          │                 │
+          │                 └─ INSIDE the Container (where the app writes counter.txt)
+          └─ OUTSIDE the Container (Named Volume managed by Docker)
+```
+* **Left Side (`counter-data`):** The name of the external Docker volume (if it doesn't exist yet, Docker automatically creates it for you).
+* **Right Side (`/app/data`):** The target directory inside the container that maps directly to that volume.
+
+### 5.3 Increment the Counter
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 1 time(s)
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 2 time(s)
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 3 time(s)
+```
+
+### 5.4 Delete the Container & Spin Up a Brand-New One
+```bash
+pranshul@Pranshuls-MacBook-Air volume-demo % docker rm -f counter
+pranshul@Pranshuls-MacBook-Air volume-demo % docker run -d -p 3000:8080 -v counter-data:/app/data --name counter counter-app
+pranshul@Pranshuls-MacBook-Air volume-demo % curl localhost:3000
+This page has been visited 4 time(s)
+```
+✅ **Success!** Even though the previous container was completely deleted, the new container mounted the existing `counter-data` volume at `/app/data` and picked up right at count `4`.
+
+---
+
+## Part 6: Inspecting Volumes Under the Hood
+
+You can verify the stored file from inside the container as well as inspect the volume metadata via Docker CLI:
+
+```bash
+# Read the file inside the running container (stored on the external volume)
+pranshul@Pranshuls-MacBook-Air volume-demo % docker exec counter cat /app/data/counter.txt
+4
+
+# List all Docker volumes on your system
+pranshul@Pranshuls-MacBook-Air volume-demo % docker volume ls
+DRIVER    VOLUME NAME
+local     counter-data
+
+# Inspect detailed metadata and mountpoint path inside Docker's Linux VM
+pranshul@Pranshuls-MacBook-Air volume-demo % docker volume inspect counter-data
+```
+
+> **Where are volumes stored on macOS?** You won't see them directly in macOS Finder because Docker Desktop runs inside a lightweight Linux virtual machine on your Mac. Docker manages that storage automatically—you can inspect or manage volumes anytime using `docker volume` CLI commands or the **Volumes** tab in Docker Desktop.
+
+---
+
+## Part 7: Real-World Usage & Types of Mounts
+
+### Real-World Database Example (MongoDB)
+In real projects, volumes are mandatory for database containers. For example, MongoDB stores all database collections inside `/data/db` within the container:
+
+```bash
+docker run -d -v mongo-data:/data/db --name my-mongo mongo
+```
+Even if you delete `my-mongo` and upgrade to a newer MongoDB image later, attaching `-v mongo-data:/data/db` restores all users and records immediately.
+
+### Named Volumes vs. Bind Mounts (Preview)
+
+| Mount Type | Syntax Example | Primary Use Case |
+| :--- | :--- | :--- |
+| **Named Volume** *(Learned Here)* | `-v counter-data:/app/data` | Managed by Docker. Best for databases, uploads, and persistent app state. |
+| **Bind Mount** *(Next Step)* | `-v $(pwd):/app` | Maps a specific folder from your Mac directly into the container. Best for live code reloading during development (e.g., with `nodemon`). |
+
+---
+
+## Cleanup & Key Takeaways
 
 ### Cleanup Commands
 When you are finished experimenting, clean up the container, volume, and image:
