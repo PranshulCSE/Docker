@@ -1,0 +1,6 @@
+services:
+  app:
+    environment:
+      - APP_ENV=production
+    restart: unless-stopped
+    mem_limit: 256m
